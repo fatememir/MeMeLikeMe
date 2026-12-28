@@ -215,7 +215,7 @@ function debugText(s) {
     smile: avg('mouthSmile'),
     jawOpen: s.jawOpen,
     browDown: avg('browDown'),
-    frown: avg('mouthFrown'),
+    pout: s.mouthShrugLower,
     blinkL: s.eyeBlinkLeft,
     blinkR: s.eyeBlinkRight,
   }).map(([k, n]) => k.padEnd(9) + n.toFixed(2)).join('\n');
