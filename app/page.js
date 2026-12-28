@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Apple from '../components/Apple';
 import Landing from '../components/Landing';
-import { MOODS, moodFrom } from '../lib/moods';
+import { moodFrom } from '../lib/moods';
 import { randomGif } from '../lib/giphy';
 
 // نسخه‌ی wasm باید با نسخه‌ی پکیج توی package.json یکی باشه.
@@ -32,13 +31,23 @@ export default function Home() {
   const [status, setStatus] = useState('idle'); // idle | loading | error | live
   const [message, setMessage] = useState('');
   const [count, setCount] = useState(null); // ۳، ۲، ۱ و بعد ۰ یعنی «الان ژست رو بگیر»
-  const [idea, setIdea] = useState(MOODS[0]); // پیشنهاد ژست موقع شمارش
   const [mood, setMood] = useState(null); // تا دکمه زده نشه همین می‌مونه
   const [gif, setGif] = useState(null);
   const [gifReady, setGifReady] = useState(false);
   const [gifError, setGifError] = useState('');
 
   useEffect(() => () => stop.current(), []);
+
+  // دکمه‌ی Back صفحه و Back خود مرورگر هر دو از همین‌جا به صفحه‌ی اول برمی‌گردن
+  useEffect(() => {
+    addEventListener('popstate', exit);
+    return () => removeEventListener('popstate', exit);
+  }, []);
+
+  function open() {
+    history.pushState(null, '', '#camera');
+    start();
+  }
 
   // شمارش معکوس
   useEffect(() => {
@@ -69,7 +78,6 @@ export default function Home() {
 
   function nextRound() {
     clearRound();
-    setIdea(MOODS[Math.floor(Math.random() * MOODS.length)]);
     setCount(COUNTDOWN);
   }
 
@@ -148,10 +156,9 @@ export default function Home() {
     loop();
   }
 
-  if (status === 'idle') return <Landing onStart={start} />;
+  if (status === 'idle') return <Landing onStart={open} />;
 
   const live = status === 'live';
-  const showGif = gif && gifReady;
   return (
     <main className="booth">
       <section className="cam">
@@ -166,26 +173,23 @@ export default function Home() {
             {status === 'error' && <button onClick={start}>Try again</button>}
           </div>
         )}
-        <button className="exit" onClick={exit}>{live ? 'Turn off camera' : 'Go back'}</button>
+        <button className="back" onClick={() => history.back()}>Back</button>
       </section>
 
-      <section className="result" style={{ background: (mood ?? idea).bg }} aria-live="polite">
+      <section className="result" style={{ background: mood?.bg ?? '#8fe0ff' }} aria-live="polite">
         {mood ? (
           <>
             <div className="frame">
-              {gif && <img key={gif} src={gif} alt={`${mood.name} GIF`} className={gifReady ? 'gif in' : 'gif'} onLoad={() => setGifReady(true)} onError={() => setGifError('That GIF did not load. Try the next one.')} />}
-              {!showGif && <Apple mood={gifError ? 'sad' : mood.id} />}
+              {gif && !gifError && <img key={gif} src={gif} alt={`${mood.name} GIF`} className={gifReady ? 'gif in' : 'gif'} onLoad={() => setGifReady(true)} onError={() => setGifError('That GIF did not load. Try the next one.')} />}
+              {gifError && <p className="say">{gifError}</p>}
+              {!gifError && !gifReady && <p className="say">Finding your meme</p>}
             </div>
             <h2 key={mood.id}>{mood.name}</h2>
-            <p>{gifError || mood.line}</p>
+            {gifReady && <p>{mood.line}</p>}
             <button onClick={() => { track('next'); nextRound(); }}>Next meme</button>
           </>
         ) : (
-          <>
-            <div className="frame"><Apple key={idea.id} mood={status === 'error' ? 'sad' : idea.id} /></div>
-            <h2>{status === 'error' ? 'So close' : !live ? 'Warm up your face' : count === 0 ? 'Hold it' : 'Strike a pose'}</h2>
-            <p>{status === 'error' ? 'Your face is ready. The camera is not.' : count === 0 ? 'Keep your face in the frame.' : `Out of ideas? ${idea.how}`}</p>
-          </>
+          <div className="frame"><p className="say big">{!live ? 'Warm up your face' : count === 0 ? 'Hold it' : 'Strike a pose'}</p></div>
         )}
         <small>Powered By GIPHY</small>
       </section>

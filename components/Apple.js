@@ -56,9 +56,9 @@ const ARMS = {
   poker: DOWN,
 };
 
-export default function Apple({ mood, still = false, box, className = '' }) {
+export default function Apple({ mood, box }) {
   return (
-    <svg viewBox="0 40 400 410" className={`apple apple-${mood} ${still ? 'still' : ''} ${className}`} aria-hidden="true">
+    <svg viewBox="0 40 400 410" className={`apple apple-${mood}`} aria-hidden="true">
       <g stroke="#24122e" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M166 384v56h-24M234 384v56h24" fill="none" />
         <g className="body">

@@ -34,43 +34,12 @@ export default function Landing({ onStart }) {
         </button>
       </section>
 
-      <section className="faces">
-        <h2>Eight faces it knows</h2>
-        <p>Our apple has practiced all of them. Copy one, or freestyle and see what you get.</p>
-        <ul>
-          {MOODS.map((m) => (
-            <li key={m.id} style={{ background: m.bg }}>
-              <Apple mood={m.id} still />
-              <h3>{m.name}</h3>
-              <p>{m.how}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <section className="how">
-        <h2>From your face to a GIF</h2>
-        <ol>
-          <li>
-            <div className="pic"><Apple mood="shocked" still /><b>3</b></div>
-            <h3>Strike a pose</h3>
-            <p>You get three seconds. Go bigger than feels reasonable, it reads better.</p>
-          </li>
-          <li>
-            <div className="pic bars">
-              {[['jawOpen', 72], ['browUp', 58], ['smile', 6], ['frown', 3]].map(([k, n]) => (
-                <span key={k}><i>{k}</i><u style={{ '--w': n + '%' }} /><i>{(n / 100).toFixed(2)}</i></span>
-              ))}
-            </div>
-            <h3>We measure it</h3>
-            <p>Your browser scores 52 tiny movements, from raised eyebrows to a dropped jaw.</p>
-          </li>
-          <li>
-            <div className="pic search"><div><Apple mood="shocked" still /></div><span>shocked meme</span></div>
-            <h3>GIPHY answers</h3>
-            <p>The winning mood becomes a search, and one GIF comes back. Not feeling it? Ask for the next one.</p>
-          </li>
-        </ol>
+        <div>
+          <h2>You get three seconds</h2>
+          <p>Strike a pose and hold it. Then we show you your meme.</p>
+        </div>
+        <p className="digits" aria-hidden="true"><b>3</b><b>2</b><b>1</b></p>
       </section>
 
       <section className="end" id="privacy">
@@ -78,7 +47,6 @@ export default function Landing({ onStart }) {
           <h2>Your picture stays with you</h2>
           <p>The camera is read right here in your browser. No photo or video is saved or uploaded.</p>
           <p>Three things do go out: a search like “shocked meme” to GIPHY, anonymous counts of visits and button presses to our stats, and performance and usage stats from the face reader to Google, who makes it.</p>
-          <button onClick={onStart}>Turn on camera</button>
         </div>
         <div className="crowd">
           <Apple mood="wink" /><Apple mood="happy" /><Apple mood="laughing" />
