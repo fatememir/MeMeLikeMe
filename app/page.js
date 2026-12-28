@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { moodFrom } from '../lib/moods';
+import Apple from '../components/Apple';
+import Landing from '../components/Landing';
+import { MOODS, moodFrom } from '../lib/moods';
 import { randomGif } from '../lib/giphy';
 
 // نسخه‌ی wasm باید با نسخه‌ی پکیج توی package.json یکی باشه.
@@ -11,23 +13,29 @@ const COUNTDOWN = 3; // چند ثانیه وقت برای ژست گرفتن
 const HOLD_MS = 350; // آخر شمارش، حالت باید این‌قدر ثابت مونده باشه (تا پلک زدن حساب نشه)
 
 const CAMERA_ERRORS = {
-  NotAllowedError: 'اجازه‌ی دوربین داده نشد. از کنار نوار آدرس بازش کن و دوباره بزن.',
-  NotFoundError: 'دوربینی پیدا نشد.',
-  NotReadableError: 'برنامه‌ی دیگه‌ای داره از دوربین استفاده می‌کنه.',
+  NotAllowedError: 'The camera is blocked. Allow it from the icon next to the address bar, then try again.',
+  NotFoundError: 'No camera found. Plug one in, then try again.',
+  NotReadableError: 'Another app is using the camera. Close it, then try again.',
 };
+
+// فقط خود رویداد شمرده می‌شه؛ حالت چهره هیچ‌وقت فرستاده نمی‌شه.
+const track = (event) => window.umami?.track(event);
 
 export default function Home() {
   const video = useRef(null);
   const canvas = useRef(null);
   const nums = useRef(null);
   const stop = useRef(() => {});
-
-  const [status, setStatus] = useState('idle'); // idle | loading | live
-  const [message, setMessage] = useState('شکلک دربیار، میمش رو ببین. تصویر دوربین از مرورگرت بیرون نمی‌ره.');
-  const [count, setCount] = useState(null); // ۳، ۲، ۱ و بعد ۰ یعنی «الان ژست رو بگیر»
+  const tried = useRef(false);
   const armed = useRef(false); // فقط وقتی true باشه حالت چهره ثبت می‌شه
+
+  const [status, setStatus] = useState('idle'); // idle | loading | error | live
+  const [message, setMessage] = useState('');
+  const [count, setCount] = useState(null); // ۳، ۲، ۱ و بعد ۰ یعنی «الان ژست رو بگیر»
+  const [idea, setIdea] = useState(MOODS[0]); // پیشنهاد ژست موقع شمارش
   const [mood, setMood] = useState(null); // تا دکمه زده نشه همین می‌مونه
   const [gif, setGif] = useState(null);
+  const [gifReady, setGifReady] = useState(false);
   const [gifError, setGifError] = useState('');
 
   useEffect(() => () => stop.current(), []);
@@ -43,6 +51,7 @@ export default function Home() {
   // وقتی حالت ثبت شد، میمش رو بگیر
   useEffect(() => {
     if (!mood) return;
+    if (!tried.current) { tried.current = true; track('tried'); } // یک بار در هر بازدید
     let stale = false;
     randomGif(mood.q)
       .then((url) => !stale && setGif(url))
@@ -50,41 +59,61 @@ export default function Home() {
     return () => { stale = true; };
   }, [mood]);
 
-  function nextRound() {
+  function clearRound() {
+    armed.current = false;
     setMood(null);
     setGif(null);
+    setGifReady(false);
     setGifError('');
+  }
+
+  function nextRound() {
+    clearRound();
+    setIdea(MOODS[Math.floor(Math.random() * MOODS.length)]);
     setCount(COUNTDOWN);
+  }
+
+  function exit() {
+    stop.current();
+    clearRound();
+    setCount(null);
+    setStatus('idle');
   }
 
   async function start() {
     setStatus('loading');
-    let stream, landmarker, frame;
+    let stream, landmarker, frame, cancelled = false;
     stop.current = () => {
+      cancelled = true;
       cancelAnimationFrame(frame);
       stream?.getTracks().forEach((t) => t.stop());
       landmarker?.close();
+      landmarker = null;
     };
 
     try {
-      setMessage('اجازه‌ی دوربین رو بده…');
+      setMessage('Say yes to the camera.');
       stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+      if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
       video.current.srcObject = stream;
       await video.current.play();
 
-      setMessage('در حال دانلود مدل چهره… (بار اول کمی طول می‌کشه)');
+      setMessage('Loading the face reader. The first time takes a few seconds.');
       const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
-      landmarker = await FaceLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(WASM), {
+      const reader = await FaceLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(WASM), {
         baseOptions: { modelAssetPath: MODEL },
         runningMode: 'VIDEO',
         numFaces: 1,
         outputFaceBlendshapes: true, // ۵۲ عدد حالت چهره
       });
+      if (cancelled) { reader.close(); return; }
+      landmarker = reader;
     } catch (e) {
+      if (cancelled) return;
       console.error(e);
       stop.current();
-      setMessage(CAMERA_ERRORS[e.name] ?? 'مدل لود نشد. اینترنت رو چک کن و دوباره بزن.');
-      setStatus('idle');
+      setMessage(CAMERA_ERRORS[e.name] ?? 'The face reader did not load. Check your connection, then try again.');
+      setStatus('error');
       return;
     }
 
@@ -96,14 +125,14 @@ export default function Home() {
     let lastTime = -1, candidate = null, since = 0;
     const loop = () => {
       frame = requestAnimationFrame(loop);
-      if (video.current.currentTime === lastTime) return;
+      if (!video.current || video.current.currentTime === lastTime) return;
       lastTime = video.current.currentTime;
 
       const now = performance.now();
       const result = landmarker.detectForVideo(video.current, now);
       const face = result.faceBlendshapes[0];
       drawBox(canvas.current, result.faceLandmarks[0]);
-      if (!face) { nums.current.textContent = 'no face'; candidate = null; return; }
+      if (!face) { nums.current.textContent = 'No face in view'; candidate = null; return; }
 
       const scores = Object.fromEntries(face.categories.map((c) => [c.categoryName, c.score]));
       nums.current.textContent = debugText(scores);
@@ -119,29 +148,46 @@ export default function Home() {
     loop();
   }
 
+  if (status === 'idle') return <Landing onStart={start} />;
+
   const live = status === 'live';
+  const showGif = gif && gifReady;
   return (
-    <main>
-      <section className="pane cam">
+    <main className="booth">
+      <section className="cam">
         <video ref={video} playsInline muted hidden={!live} />
         <canvas ref={canvas} hidden={!live} />
         <pre ref={nums} className="nums" />
-        {count > 0 && <span key={count} className="count">{count.toLocaleString('fa')}</span>}
+        {count > 0 && <span key={count} className="count">{count}</span>}
+        {mood && <span className="flash" />}
         {!live && (
-          <div className="intro">
-            <h1>آینه‌ی میم</h1>
+          <div className="wait">
             <p role="status">{message}</p>
-            <button onClick={start} disabled={status === 'loading'}>روشن کردن دوربین</button>
+            {status === 'error' && <button onClick={start}>Try again</button>}
           </div>
         )}
+        <button className="exit" onClick={exit}>{live ? 'Turn off camera' : 'Go back'}</button>
       </section>
 
-      <section className="pane meme" style={{ background: mood?.bg ?? '#d9c8ff' }}>
-        {gif && <img key={gif} className="gif" src={gif} alt={mood.fa} />}
-        {gifError && <p className="note">{gifError}</p>}
-        <span className="credit">Powered By GIPHY</span>
-        {mood && <button className="next" onClick={nextRound}>میم بعدی</button>}
-        <p className="mood" aria-live="polite">{mood ? mood.fa : count === 0 ? 'همین‌جوری بمون…' : live ? 'ژست بگیر!' : ''}</p>
+      <section className="result" style={{ background: (mood ?? idea).bg }} aria-live="polite">
+        {mood ? (
+          <>
+            <div className="frame">
+              {gif && <img key={gif} src={gif} alt={`${mood.name} GIF`} className={gifReady ? 'gif in' : 'gif'} onLoad={() => setGifReady(true)} onError={() => setGifError('That GIF did not load. Try the next one.')} />}
+              {!showGif && <Apple mood={gifError ? 'sad' : mood.id} />}
+            </div>
+            <h2 key={mood.id}>{mood.name}</h2>
+            <p>{gifError || mood.line}</p>
+            <button onClick={() => { track('next'); nextRound(); }}>Next meme</button>
+          </>
+        ) : (
+          <>
+            <div className="frame"><Apple key={idea.id} mood={status === 'error' ? 'sad' : idea.id} /></div>
+            <h2>{status === 'error' ? 'So close' : !live ? 'Warm up your face' : count === 0 ? 'Hold it' : 'Strike a pose'}</h2>
+            <p>{status === 'error' ? 'Your face is ready. The camera is not.' : count === 0 ? 'Keep your face in the frame.' : `Out of ideas? ${idea.how}`}</p>
+          </>
+        )}
+        <small>Powered By GIPHY</small>
       </section>
     </main>
   );
